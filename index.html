@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kembara Bahagi Kinder Klub</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Quicksand -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    body, button, input, select, textarea {
+      font-family: 'Quicksand', sans-serif !important;
+    }
+    /* Simple smooth animations */
+    .animate-bounce-slow {
+      animation: bounce 2s infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(-5%); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+      50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); }
+    }
+  </style>
+</head>
+<body class="bg-[#f8fafc] text-slate-800 min-h-screen flex flex-col justify-between">
+
+  <!-- React Root Container -->
+  <div id="root" class="flex-grow flex flex-col justify-between"></div>
+
+  <!-- React & ReactDOM CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Babel CDN (For JSX compilation inside browser) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- React Code with Babel -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // Color Palette dari spesifikasi pengguna
+    const PALETTE_COLORS = [
+      '#ff9933', // Orange
+      '#fad000', // Yellow
+      '#6accbc', // Teal
+      '#e05194', // Pink
+      '#ff8d85', // Coral/Red
+      '#eb96eb', // Lavender
+      '#7ecc49'  // Green
+    ];
+
+    // Web Audio API Sound Generator (Sintesis bunyi bebas lag & stabil)
+    let globalAudioCtx = null;
+    const playSound = (type) => {
+      try {
+        if (!globalAudioCtx) {
+          globalAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (globalAudioCtx.state === 'suspended') {
+          globalAudioCtx.resume();
+        }
+
+        const now = globalAudioCtx.currentTime;
+
+        if (type === 'correct') {
+          const freqs = [523.25, 659.25, 783.99, 1046.50];
+          freqs.forEach((freq, index) => {
+            const osc = globalAudioCtx.createOscillator();
+            const gainNode = globalAudioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + index * 0.08);
+            gainNode.gain.setValueAtTime(0.12, now + index * 0.08);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + index * 0.08 + 0.2);
+            osc.connect(gainNode);
+            gainNode.connect(globalAudioCtx.destination);
+            osc.start(now + index * 0.08);
+            osc.stop(now + index * 0.08 + 0.22);
+          });
+        } else if (type === 'incorrect') {
+          const osc1 = globalAudioCtx.createOscillator();
+          const osc2 = globalAudioCtx.createOscillator();
+          const gainNode = globalAudioCtx.createGain();
+          
+          osc1.type = 'sawtooth';
+          osc1.frequency.setValueAtTime(110, now);
+          osc1.frequency.linearRampToValueAtTime(70, now + 0.3);
+          
+          osc2.type = 'square';
+          osc2.frequency.setValueAtTime(115, now);
+          osc2.frequency.linearRampToValueAtTime(75, now + 0.3);
+
+          gainNode.gain.setValueAtTime(0.15, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+          
+          osc1.connect(gainNode);
+          osc2.connect(gainNode);
+          gainNode.connect(globalAudioCtx.destination);
+          
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.32);
+          osc2.stop(now + 0.32);
+        } else if (type === 'click') {
+          const osc = globalAudioCtx.createOscillator();
+          const gainNode = globalAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(400, now);
+          osc.frequency.exponentialRampToValueAtTime(800, now + 0.05);
+          gainNode.gain.setValueAtTime(0.08, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+          osc.connect(gainNode);
+          gainNode.connect(globalAudioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+      } catch (err) {
+        console.log('Ralat Audio:', err);
+      }
+    };
+
+    // SVG Icons Helper Components (Untuk memastikan tiada kebergantungan kepada pakej luar)
+    const ArrowLeftIcon = () => (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+    );
+    const TrophyIcon = () => (
+      <svg className="w-6 h-6 text-yellow-400" fill="currentColor" viewBox="0 0 24 24"><path d="M19 5h-1.5V3h-11v2H5c-1.1 0-2 .9-2 2v3c0 2.2 1.8 4 4 4h1.5c.8 1.4 2.1 2.5 3.7 2.8V19H9v2h6v-2h-3.2v-2.2c1.6-.3 2.9-1.4 3.7-2.8H17c2.2 0 4-1.8 4-4V7c0-1.1-.9-2-2-2zM5 10V7h1.5v3H5zm14 0h-1.5V7H19v3z"/></svg>
+    );
+    const CheckCircleIcon = () => (
+      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+    );
+    const XCircleIcon = () => (
+      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+    );
+    const ClockIcon = () => (
+      <svg className="w-5 h-5 text-red-500" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+    );
+    const ArrowRightIcon = () => (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+    );
+    const RefreshIcon = () => (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 16H19" /></svg>
+    );
+
+    function App() {
+      const [screen, setScreen] = useState('home'); 
+      const [playerName, setPlayerName] = useState('');
+      const [familyCodeInput, setFamilyCodeInput] = useState('');
+      const [currentFamilyCode, setCurrentFamilyCode] = useState('');
+      
+      const [selectedNumQ, setSelectedNumQ] = useState(10);
+      const [gameMode, setGameMode] = useState('biasa'); 
+      const [difficulty, setDifficulty] = useState('mudah'); 
+      
+      const [questionsList, setQuestionsList] = useState([]);
+      const [currentQIndex, setCurrentQIndex] = useState(0);
+      const [selectedAnswer, setSelectedAnswer] = useState(null); 
+      const [proAnswers, setProAnswers] = useState({ part1: null, part2: null });
+      const [hasAnswered, setHasAnswered] = useState(false);
+      const [answerResults, setAnswerResults] = useState([]); 
+      const [score, setScore] = useState(0);
+      const [incorrectCount, setIncorrectCount] = useState(0);
+      const [secondsRemaining, setSecondsRemaining] = useState(120); // 2 minit (120 saat)
+      const [activeTimer, setActiveTimer] = useState(null);
+      
+      const [familyLeaderboard, setFamilyLeaderboard] = useState([]);
+      const [searchCode, setSearchCode] = useState('');
+      const [showNotification, setShowNotification] = useState(null);
+
+      const isProcessingRef = useRef(false);
+
+      // Muat sejarah markah daripada LocalStorage ketika mula-mula dibuka
+      useEffect(() => {
+        const localScores = getLocalScores();
+        if (localScores.length > 0 && currentFamilyCode) {
+          fetchFamilyScores(currentFamilyCode);
+        }
+      }, [currentFamilyCode]);
+
+      // Ambil markah dari LocalStorage
+      const getLocalScores = () => {
+        try {
+          const scores = localStorage.getItem('kinder_klub_scores');
+          return scores ? JSON.parse(scores) : [];
+        } catch (e) {
+          return [];
+        }
+      };
+
+      // Simpan markah ke LocalStorage
+      const saveLocalScore = (scorePayload) => {
+        try {
+          const currentScores = getLocalScores();
+          currentScores.push(scorePayload);
+          localStorage.setItem('kinder_klub_scores', JSON.stringify(currentScores));
+        } catch (e) {
+          console.error("Gagal menyimpan ke LocalStorage:", e);
+        }
+      };
+
+      // Tapis markah mengikut Kod Keluarga
+      const fetchFamilyScores = (codeToFetch) => {
+        if (!codeToFetch) return;
+        const allScores = getLocalScores();
+        const filtered = allScores.filter(item => 
+          item.familyCode && item.familyCode.toLowerCase().trim() === codeToFetch.toLowerCase().trim()
+        );
+        filtered.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+        setFamilyLeaderboard(filtered);
+      };
+
+      const triggerNotification = (msg) => {
+        setShowNotification(msg);
+        setTimeout(() => {
+          setShowNotification(null);
+        }, 4000);
+      };
+
+      // Penjana soalan bahagi
+      const generateQuestions = (diff, count) => {
+        const tempQuestions = [];
+        const usedCombinations = new Set();
+        
+        const objectsPool = [
+          { name: 'Donat Coklat', icon: '🍩', unit: 'biji' },
+          { name: 'Gula-gula Manis', icon: '🍬', unit: 'biji' },
+          { name: 'Epal Merah', icon: '🍎', unit: 'biji' },
+          { name: 'Pensil Warna', icon: '✏️', unit: 'batang' },
+          { name: 'Blok Lego', icon: '🧱', unit: 'blok' },
+          { name: 'Kek Cawan Comel', icon: '🧁', unit: 'biji' },
+          { name: 'Buku Cerita', icon: '📘', unit: 'buah' },
+          { name: 'Bola Bola Kecil', icon: '⚽', unit: 'biji' },
+          { name: 'Biskut Lazat', icon: '🍪', unit: 'keping' }
+        ];
+
+        for (let i = 0; i < count; i++) {
+          let qType = 'ayat';
+          const types = ['ayat', 'gambar', 'lazim', 'masalah'];
+          qType = types[Math.floor(Math.random() * types.length)];
+          
+          if (diff === 'pro') {
+            qType = Math.random() > 0.5 ? 'pro_double' : 'lazim';
+          }
+
+          let num1, num2, quotient, remainder = 0;
+          let questionObj = {};
+          const randomObj = objectsPool[Math.floor(Math.random() * objectsPool.length)];
+
+          if (diff === 'mudah') {
+            const divisors = [2, 3, 4, 5, 10];
+            num2 = divisors[Math.floor(Math.random() * divisors.length)];
+            quotient = Math.floor(Math.random() * 10) + 1; 
+            num1 = num2 * quotient;
+            
+            const key = `${num1}/${num2}`;
+            if (usedCombinations.has(key)) {
+              i--; continue;
+            }
+            usedCombinations.add(key);
+
+            if (qType === 'gambar' && num1 <= 30) {
+              questionObj = {
+                id: i,
+                type: 'gambar',
+                num1,
+                num2,
+                correctAnswer: quotient,
+                object: randomObj,
+                questionText: `Bahagikan ${num1} ${randomObj.name} kepada ${num2} kumpulan sama banyak. Berapakah jumlah setiap kumpulan?`,
+                visualCount: num1,
+                choices: generateChoices(quotient, 4)
+              };
+            } else {
+              const text = qType === 'masalah' 
+                ? `Cikgu Aminah membeli ${num1} ${randomObj.unit} ${randomObj.name}. Dia ingin membahagikan kesemuanya sama rata kepada ${num2} orang muridnya. Berapa ${randomObj.unit} ${randomObj.name}kah yang akan diperoleh oleh setiap murid?`
+                : `Selesaikan ayat matematik di bawah:`;
+              
+              questionObj = {
+                id: i,
+                type: qType === 'gambar' ? 'ayat' : qType,
+                num1,
+                num2,
+                correctAnswer: quotient,
+                object: randomObj,
+                questionText: text,
+                choices: generateChoices(quotient, 4)
+              };
+            }
+          } 
+          else if (diff === 'sederhana') {
+            const divisors = [3, 4, 5, 6, 7, 8, 9, 10, 100];
+            num2 = divisors[Math.floor(Math.random() * divisors.length)];
+            
+            if (num2 === 10 || num2 === 100) {
+              quotient = Math.floor(Math.random() * 90) + 11; 
+              remainder = Math.floor(Math.random() * (num2 - 1)) + 1;
+              num1 = (num2 * quotient) + remainder;
+            } else {
+              quotient = Math.floor(Math.random() * 120) + 12; 
+              remainder = Math.random() > 0.4 ? Math.floor(Math.random() * num2) : 0;
+              num1 = (num2 * quotient) + remainder;
+            }
+
+            const key = `${num1}/${num2}`;
+            if (usedCombinations.has(key)) {
+              i--; continue;
+            }
+            usedCombinations.add(key);
+
+            const isProblem = qType === 'masalah';
+            const isLazim = qType === 'lazim';
+            
+            let questionText = `Selesaikan pengiraan bahagi berikut:`;
+            if (isProblem) {
+              questionText = `Sebuah kilang memproduksi ${num1} ${randomObj.unit} ${randomObj.name}. Produk tersebut dibungkus sama rata ke dalam ${num2} buah kotak. Berapakah baki ${randomObj.name} yang tidak dapat dibungkus?`;
+            }
+
+            const finalAns = remainder > 0 ? `${quotient} baki ${remainder}` : `${quotient}`;
+
+            questionObj = {
+              id: i,
+              type: isLazim ? 'lazim' : (isProblem ? 'masalah' : 'ayat'),
+              num1,
+              num2,
+              quotient,
+              remainder,
+              correctAnswer: finalAns,
+              object: randomObj,
+              questionText,
+              choices: generateChoicesText(quotient, remainder, num2, 4)
+            };
+          } 
+          else {
+            const divisors = [7, 8, 9, 11, 12, 15, 20];
+            num2 = divisors[Math.floor(Math.random() * divisors.length)];
+            quotient = Math.floor(Math.random() * 800) + 120; 
+            remainder = Math.floor(Math.random() * num2);
+            num1 = (num2 * quotient) + remainder;
+
+            const key = `${num1}/${num2}`;
+            if (usedCombinations.has(key)) {
+              i--; continue;
+            }
+            usedCombinations.add(key);
+
+            if (qType === 'pro_double') {
+              questionObj = {
+                id: i,
+                type: 'pro_double',
+                num1,
+                num2,
+                correctPart1: quotient,
+                correctPart2: remainder,
+                questionText: `Isi tempat kosong bagi ayat matematik bahagi ini:`,
+                part1Label: 'Hasil Bahagi',
+                part2Label: 'Baki',
+                choicesPart1: generateChoices(quotient, 3),
+                choicesPart2: generateChoices(remainder, 3)
+              };
+            } else {
+              questionObj = {
+                id: i,
+                type: 'lazim',
+                num1,
+                num2,
+                quotient,
+                remainder,
+                correctAnswer: remainder > 0 ? `${quotient} baki ${remainder}` : `${quotient}`,
+                questionText: `Lengkapkan bentuk lazim bagi mencari jawapan akhir:`,
+                choices: generateChoicesText(quotient, remainder, num2, 4)
+              };
+            }
+          }
+
+          tempQuestions.push(questionObj);
+        }
+
+        return tempQuestions;
+      };
+
+      const generateChoices = (correct, count) => {
+        const choicesSet = new Set([correct]);
+        while (choicesSet.size < count) {
+          const offset = Math.floor(Math.random() * 10) + 1;
+          const fake = Math.random() > 0.5 ? correct + offset : Math.max(0, correct - offset);
+          choicesSet.add(fake);
+        }
+        return Array.from(choicesSet).sort(() => Math.random() - 0.5);
+      };
+
+      const generateChoicesText = (correctQ, correctR, divisor, count) => {
+        const results = [];
+        const correctString = correctR > 0 ? `${correctQ} baki ${correctR}` : `${correctQ}`;
+        results.push(correctString);
+
+        while (results.length < count) {
+          const fakeQ = correctQ + (Math.floor(Math.random() * 6) - 3);
+          const fakeR = Math.max(0, correctR + (Math.floor(Math.random() * 4) - 2));
+          
+          if (fakeQ > 0 && fakeR < divisor) {
+            const fakeString = fakeR > 0 ? `${fakeQ} baki ${fakeR}` : `${fakeQ}`;
+            if (!results.includes(fakeString)) {
+              results.push(fakeString);
+            }
+          }
+        }
+        return results.sort(() => Math.random() - 0.5);
+      };
+
+      const handleStartSetup = () => {
+        if (!playerName.trim()) {
+          triggerNotification("Sila masukkan nama comel anda terlebih dahulu!");
+          playSound('incorrect');
+          return;
+        }
+        playSound('click');
+        setScreen('setup');
+      };
+
+      const handleLaunchGame = () => {
+        playSound('click');
+        const generated = generateQuestions(difficulty, selectedNumQ);
+        setQuestionsList(generated);
+        setCurrentQIndex(0);
+        setScore(0);
+        setIncorrectCount(0);
+        setAnswerResults([]);
+        setSelectedAnswer(null);
+        setProAnswers({ part1: null, part2: null });
+        setHasAnswered(false);
+        isProcessingRef.current = false;
+        
+        setScreen('play');
+
+        if (gameMode === 'cabaran') {
+          setSecondsRemaining(120); // 2 Minit
+          startQuestionTimer();
+        }
+      };
+
+      const startQuestionTimer = () => {
+        if (activeTimer) clearInterval(activeTimer);
+        const interval = setInterval(() => {
+          setSecondsRemaining((prev) => {
+            if (prev <= 1) {
+              clearInterval(interval);
+              handleTimeOut();
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+        setActiveTimer(interval);
+      };
+
+      const handleTimeOut = () => {
+        if (isProcessingRef.current) return;
+        isProcessingRef.current = true;
+
+        playSound('incorrect');
+        setHasAnswered(true);
+        setIncorrectCount((p) => p + 1);
+        
+        const currentQ = questionsList[currentQIndex];
+        if (!currentQ) return;
+
+        let correctStr = '';
+        if (currentQ.type === 'pro_double') {
+          correctStr = `Bahagi: ${currentQ.correctPart1}, Baki: ${currentQ.correctPart2}`;
+        } else {
+          correctStr = currentQ.correctAnswer;
+        }
+
+        setAnswerResults((prev) => {
+          const nextResults = [...prev];
+          nextResults[currentQIndex] = {
+            questionId: currentQ.id,
+            correct: false,
+            userAnswer: 'Masa Tamat ⏰',
+            correctAnswer: correctStr,
+            questionText: `${currentQ.num1} ÷ ${currentQ.num2}`
+          };
+          return nextResults;
+        });
+      };
+
+      useEffect(() => {
+        return () => {
+          if (activeTimer) clearInterval(activeTimer);
+        };
+      }, [activeTimer]);
+
+      const handleSelectAnswer = (ans) => {
+        if (hasAnswered) return;
+        playSound('click');
+        setSelectedAnswer(ans);
+      };
+
+      const handleSelectProPart = (part, value) => {
+        if (hasAnswered) return;
+        playSound('click');
+        setProAnswers(prev => ({
+          ...prev,
+          [part]: value
+        }));
+      };
+
+      const checkAnswer = () => {
+        if (hasAnswered || isProcessingRef.current) return;
+        
+        const currentQ = questionsList[currentQIndex];
+        if (!currentQ) return;
+
+        if (currentQ.type === 'pro_double') {
+          if (proAnswers.part1 === null || proAnswers.part2 === null) {
+            triggerNotification("Sila lengkapkan kedua-dua jawapan!");
+            playSound('incorrect');
+            return;
+          }
+        } else {
+          if (selectedAnswer === null) {
+            triggerNotification("Sila pilih jawapan anda!");
+            playSound('incorrect');
+            return;
+          }
+        }
+
+        isProcessingRef.current = true;
+
+        if (activeTimer) clearInterval(activeTimer);
+
+        let isCorrect = false;
+        let userAnsDisplay = '';
+        let correctAnsDisplay = '';
+
+        if (currentQ.type === 'pro_double') {
+          isCorrect = (proAnswers.part1 === currentQ.correctPart1) && (proAnswers.part2 === currentQ.correctPart2);
+          userAnsDisplay = `Bahagi: ${proAnswers.part1}, Baki: ${proAnswers.part2}`;
+          correctAnsDisplay = `Bahagi: ${currentQ.correctPart1}, Baki: ${currentQ.correctPart2}`;
+        } else {
+          isCorrect = String(selectedAnswer) === String(currentQ.correctAnswer);
+          userAnsDisplay = String(selectedAnswer);
+          correctAnsDisplay = String(currentQ.correctAnswer);
+        }
+
+        setHasAnswered(true);
+
+        if (isCorrect) {
+          playSound('correct');
+          setScore((p) => p + 1);
+        } else {
+          playSound('incorrect');
+          setIncorrectCount((p) => p + 1);
+        }
+
+        setAnswerResults((prev) => {
+          const nextResults = [...prev];
+          nextResults[currentQIndex] = {
+            questionId: currentQ.id,
+            correct: isCorrect,
+            userAnswer: userAnsDisplay,
+            correctAnswer: correctAnsDisplay,
+            questionText: `${currentQ.num1} ÷ ${currentQ.num2}`
+          };
+          return nextResults;
+        });
+      };
+
+      const handleNextQuestion = () => {
+        playSound('click');
+        isProcessingRef.current = false;
+
+        if (currentQIndex + 1 < questionsList.length) {
+          setCurrentQIndex((p) => p + 1);
+          setSelectedAnswer(null);
+          setProAnswers({ part1: null, part2: null });
+          setHasAnswered(false);
+          if (gameMode === 'cabaran') {
+            setSecondsRemaining(120); // 2 minit
+            startQuestionTimer();
+          }
+        } else {
+          setScreen('scoreboard');
+          saveFinalScoreToDatabase();
+        }
+      };
+
+      const handleBackToMain = () => {
+        playSound('click');
+        if (activeTimer) clearInterval(activeTimer);
+        isProcessingRef.current = false;
+        setScreen('home');
+      };
+
+      // Simpan skor terus secara lokal tanpa Firebase!
+      const saveFinalScoreToDatabase = () => {
+        const formattedDate = new Date().toLocaleDateString('ms-MY', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+
+        const scorePayload = {
+          playerName,
+          familyCode: currentFamilyCode || 'Umum',
+          score,
+          totalQuestions: questionsList.length,
+          difficulty,
+          gameMode,
+          date: formattedDate,
+          timestamp: new Date().toISOString()
+        };
+
+        // Simpan terus ke LocalStorage
+        saveLocalScore(scorePayload);
+        
+        // Kemas kini papan markah semasa
+        if (currentFamilyCode) {
+          fetchFamilyScores(currentFamilyCode);
+        }
+      };
+
+      const handleSearchFamilyHistory = () => {
+        playSound('click');
+        if (!searchCode.trim()) {
+          triggerNotification("Sila masukkan Kod Keluarga!");
+          playSound('incorrect');
+          return;
+        }
+        setCurrentFamilyCode(searchCode.trim());
+        fetchFamilyScores(searchCode.trim());
+      };
+
+      const robotGreetings = [
+        "Zzzt! Hai kawan bijak! Mari kita selesaikan soalan bahagi hari ini! 🤖⚡",
+        "Sistem saya mendapati anda mempunyai minda yang sangat pintar! Jom cuba! 🚀",
+        "Bip bop! Belajar matematik menjadikan litar memori anda lebih kuat! 🧠💎",
+        "Bilik simulasi sedia! Sila pilih tahap cabaran anda! 🌟",
+        "Zzz-bop! Saya Robo-Klub, pembantu bahagi setia anda! Jom main! 🦾✨"
+      ];
+      const [mascotQuote, setMascotQuote] = useState(robotGreetings[0]);
+
+      useEffect(() => {
+        const interval = setInterval(() => {
+          const idx = Math.floor(Math.random() * robotGreetings.length);
+          setMascotQuote(robotGreetings[idx]);
+        }, 7000);
+        return () => clearInterval(interval);
+      }, []);
+
+      const currentQuestion = questionsList[currentQIndex];
+
+      return (
+        <div className="flex-grow flex flex-col justify-between w-full">
+          
+          {/* Header Bar */}
+          <header className="bg-white border-b-4 border-slate-200 px-4 py-4 sticky top-0 z-30 shadow-sm">
+            <div className="max-w-4xl mx-auto flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="bg-[#6accbc] p-2 rounded-2xl border-b-4 border-[#4da89c] text-white font-black text-xl flex items-center justify-center shadow-md animate-pulse">
+                  🤖
+                </div>
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-black tracking-tight text-[#ff9933]">
+                    KINDER<span className="text-[#6accbc]">KLUB</span>
+                  </h1>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Kembara Robot Bahagi</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {screen !== 'home' && (
+                  <button 
+                    onClick={handleBackToMain}
+                    className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold px-3.5 py-2 rounded-xl text-sm border-b-4 border-slate-300 active:translate-y-0.5 transition-all"
+                  >
+                    <ArrowLeftIcon />
+                    <span>Utama</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* Main Content Area */}
+          <main className="max-w-4xl w-full mx-auto p-4 flex-grow flex flex-col justify-center">
+
+            {/* ================= SCREEN: HOME ================= */}
+            {screen === 'home' && (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start py-4">
+                
+                {/* Cute Blue Robot Mascot & Entrance */}
+                <div className="md:col-span-7 bg-white rounded-3xl p-6 border-4 border-slate-200 shadow-xl relative overflow-hidden flex flex-col items-center">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-[#6accbc]/10 rounded-full -mr-10 -mt-10 blur-xl"></div>
+                  
+                  {/* Speech Bubble */}
+                  <div className="relative mb-6 w-full max-w-sm">
+                    <div className="bg-[#6accbc] text-white font-extrabold p-4 rounded-3xl border-3 border-white shadow-lg relative text-center text-sm sm:text-base animate-pulse">
+                      {mascotQuote}
+                      <div className="absolute bottom-[-10px] left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-8 border-l-transparent border-r-8 border-r-transparent border-t-10 border-t-[#6accbc]"></div>
+                    </div>
+                  </div>
+
+                  {/* Vector Cute Blue Robot Mascot */}
+                  <div className="w-44 h-44 relative transform hover:scale-105 transition-all duration-300">
+                    <svg viewBox="0 0 200 200" className="w-full h-full">
+                      <ellipse cx="100" cy="180" rx="55" ry="10" fill="#cbd5e1" />
+                      <line x1="100" y1="50" x2="100" y2="25" stroke="#334155" strokeWidth="6" strokeLinecap="round" />
+                      <circle cx="100" cy="20" r="10" fill="#fad000" stroke="#334155" strokeWidth="4" className="animate-ping" />
+                      <circle cx="100" cy="20" r="8" fill="#fad000" stroke="#334155" strokeWidth="3" />
+                      <rect x="34" y="70" width="12" height="20" rx="4" fill="#38bdf8" stroke="#0284c7" strokeWidth="4" />
+                      <rect x="154" y="70" width="12" height="20" rx="4" fill="#38bdf8" stroke="#0284c7" strokeWidth="4" />
+                      <rect x="42" y="45" width="116" height="75" rx="24" fill="#0ea5e9" stroke="#0369a1" strokeWidth="5" />
+                      <rect x="54" y="55" width="92" height="55" rx="16" fill="#1e293b" stroke="#0f172a" strokeWidth="3" />
+                      <ellipse cx="78" cy="80" rx="10" ry="14" fill="#38bdf8" className="animate-pulse" />
+                      <circle cx="78" cy="76" r="4" fill="white" />
+                      <ellipse cx="122" cy="80" rx="10" ry="14" fill="#38bdf8" className="animate-pulse" />
+                      <circle cx="122" cy="76" r="4" fill="white" />
+                      <circle cx="64" cy="98" r="4" fill="#e05194" opacity="0.8" />
+                      <circle cx="136" cy="98" r="4" fill="#e05194" opacity="0.8" />
+                      <path d="M 90 92 Q 100 102 110 92" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+                      <rect x="86" y="117" width="28" height="15" rx="4" fill="#64748b" stroke="#334155" strokeWidth="4" />
+                      <rect x="52" y="128" width="96" height="48" rx="18" fill="#0ea5e9" stroke="#0369a1" strokeWidth="5" />
+                      <circle cx="74" cy="148" r="6" fill="#ff9933" />
+                      <circle cx="90" cy="148" r="6" fill="#fad000" />
+                      <circle cx="106" cy="148" r="6" fill="#7ecc49" />
+                      <line x1="120" y1="148" x2="132" y2="148" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+                    </svg>
+                  </div>
+
+                  {/* Input Forms */}
+                  <div className="w-full mt-6 space-y-4">
+                    <div>
+                      <label className="block text-sm font-extrabold text-slate-500 mb-2 uppercase tracking-wide">
+                        🤖 Masukkan Nama Comel Anda:
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={playerName}
+                        onChange={(e) => setPlayerName(e.target.value)}
+                        placeholder="Contoh: Danish, Syifa, Zarif..."
+                        className="w-full px-5 py-4 rounded-2xl border-4 border-slate-200 font-extrabold text-lg text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#0ea5e9] transition-all"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-extrabold text-slate-500 mb-2 uppercase tracking-wide">
+                        🔑 Kod Keluarga (Pilihan):
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={familyCodeInput}
+                        onChange={(e) => {
+                          setFamilyCodeInput(e.target.value);
+                          setCurrentFamilyCode(e.target.value);
+                        }}
+                        placeholder="Contoh: KELUARGA-AMIR"
+                        className="w-full px-5 py-4 rounded-2xl border-4 border-slate-200 font-extrabold text-lg text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#6accbc] transition-all"
+                      />
+                      <p className="text-xs text-slate-400 mt-1 font-bold">
+                        *Gunakan kod keluarga unik untuk menyimpan dan memantau markah anak pada peranti ini.
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={handleStartSetup}
+                      className="w-full bg-[#7ecc49] hover:bg-[#6cb33e] text-white font-black text-xl py-4 rounded-2xl border-b-8 border-[#56942f] active:translate-y-1 active:border-b-2 shadow-lg transition-all flex items-center justify-center gap-2 mt-4"
+                    >
+                      SISTEM SEDIA! MULA <ArrowRightIcon />
+                    </button>
+                  </div>
+
+                </div>
+
+                {/* Scoreboard / Family Tracking Side Panel */}
+                <div className="md:col-span-5 bg-white rounded-3xl p-6 border-4 border-slate-200 shadow-xl flex flex-col">
+                  <div className="flex items-center gap-2 mb-4">
+                    <TrophyIcon />
+                    <h3 className="font-black text-lg text-slate-700">Skor Keluarga (Lokal)</h3>
+                  </div>
+                  
+                  <p className="text-xs text-slate-400 font-semibold mb-4 leading-relaxed">
+                    Ibu bapa! Masukkan Kod Keluarga di bawah untuk memantau sejarah latihan serta markah anak-anak anda secara langsung pada peranti ini.
+                  </p>
+
+                  <div className="flex gap-2 mb-4">
+                    <input
+                      type="text"
+                      placeholder="Masukkan Kod..."
+                      value={searchCode}
+                      onChange={(e) => setSearchCode(e.target.value)}
+                      className="flex-grow px-3 py-2 text-sm rounded-xl border-2 border-slate-200 font-extrabold focus:outline-none focus:border-[#ff9933]"
+                    />
+                    <button
+                      onClick={handleSearchFamilyHistory}
+                      className="bg-[#6accbc] hover:bg-[#56aba2] text-white font-extrabold px-3.5 py-2 rounded-xl text-sm flex items-center justify-center gap-1 border-b-4 border-[#43968d]"
+                    >
+                      Cari
+                    </button>
+                  </div>
+
+                  {familyLeaderboard.length > 0 ? (
+                    <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                      <div className="text-xs font-black text-[#6accbc] tracking-widest uppercase mb-1">
+                        Kod: {currentFamilyCode}
+                      </div>
+                      {familyLeaderboard.map((item, index) => (
+                        <div 
+                          key={index} 
+                          className="bg-slate-50 p-3 rounded-xl border-2 border-slate-100 relative overflow-hidden"
+                        >
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <div className="font-extrabold text-sm text-slate-700 flex items-center gap-1">
+                                <span className="text-slate-400">#{index+1}</span> {item.playerName}
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-1 text-[10px] text-slate-400 font-bold">
+                                <span>📅 {item.date}</span>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="font-black text-sm text-[#e05194]">
+                                {item.score}/{item.totalQuestions} betul
+                              </div>
+                              <div className="text-[9px] uppercase font-extrabold mt-0.5 tracking-wider">
+                                <span className={`px-1.5 py-0.5 rounded-full text-white ${
+                                  item.difficulty === 'pro' ? 'bg-[#ff8d85]' : item.difficulty === 'sederhana' ? 'bg-[#ff9933]' : 'bg-[#7ecc49]'
+                                }`}>
+                                  {item.difficulty}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center flex flex-col items-center justify-center">
+                      <span className="text-xs font-extrabold text-slate-400">Tiada rekod ditemui.</span>
+                      <span className="text-[10px] text-slate-400 mt-1">Sila masukkan kod keluarga yang aktif atau selesaikan pusingan!</span>
+                    </div>
+                  )}
+                </div>
+
+              </div>
+            )}
+
+            {/* ================= SCREEN: SETUP CONFIGURATION ================= */}
+            {screen === 'setup' && (
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border-4 border-slate-200 shadow-xl max-w-2xl mx-auto w-full">
+                <h2 className="text-2xl font-black text-slate-700 text-center mb-6 flex items-center justify-center gap-2">
+                  ⚙️ Pilihan Latihan Anda, <span className="text-[#0ea5e9]">{playerName}</span>!
+                </h2>
+
+                {/* 1. DIFFICULTY LEVEL (Mudah, Sederhana, Pro) */}
+                <div className="mb-6">
+                  <label className="block text-sm font-extrabold text-slate-400 mb-3 uppercase tracking-wider">1. Pilih Tahap Soalan:</label>
+                  <div className="grid grid-cols-3 gap-3">
+                    <button
+                      onClick={() => { playSound('click'); setDifficulty('mudah'); }}
+                      className={`py-4 px-3 rounded-2xl border-4 text-center transition-all ${
+                        difficulty === 'mudah' 
+                        ? 'bg-[#7ecc49] text-white border-[#5da12e] shadow-inner font-black scale-95' 
+                        : 'bg-slate-50 text-slate-600 border-slate-200 font-bold hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="block text-2xl mb-1">🌱</span>
+                      <span className="text-xs sm:text-sm">Mudah</span>
+                    </button>
+                    
+                    <button
+                      onClick={() => { playSound('click'); setDifficulty('sederhana'); }}
+                      className={`py-4 px-3 rounded-2xl border-4 text-center transition-all ${
+                        difficulty === 'sederhana' 
+                        ? 'bg-[#ff9933] text-white border-[#d67b1c] shadow-inner font-black scale-95' 
+                        : 'bg-slate-50 text-slate-600 border-slate-200 font-bold hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="block text-2xl mb-1">🍊</span>
+                      <span className="text-xs sm:text-sm">Sederhana</span>
+                    </button>
+
+                    <button
+                      onClick={() => { playSound('click'); setDifficulty('pro'); }}
+                      className={`py-4 px-3 rounded-2xl border-4 text-center transition-all ${
+                        difficulty === 'pro' 
+                        ? 'bg-[#ff8d85] text-white border-[#d65f57] shadow-inner font-black scale-95' 
+                        : 'bg-slate-50 text-slate-600 border-slate-200 font-bold hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="block text-2xl mb-1">🔥</span>
+                      <span className="text-xs sm:text-sm">Pro</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. QUESTION COUNT SELECT (10, 25, 50, 60, 80, 100) */}
+                <div className="mb-6">
+                  <label className="block text-sm font-extrabold text-slate-400 mb-3 uppercase tracking-wider">2. Jumlah Pilihan Soalan:</label>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {[10, 25, 50, 60, 80, 100].map((num) => (
+                      <button
+                        key={num}
+                        onClick={() => { playSound('click'); setSelectedNumQ(num); }}
+                        className={`py-3 rounded-xl border-3 text-center transition-all text-sm font-extrabold ${
+                          selectedNumQ === num 
+                          ? 'bg-[#6accbc] text-white border-[#4fa195] shadow-inner' 
+                          : 'bg-slate-50 text-slate-500 border-slate-100 hover:bg-slate-100'
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. GAME MODES (Biasa, Cabaran) */}
+                <div className="mb-8">
+                  <label className="block text-sm font-extrabold text-slate-400 mb-3 uppercase tracking-wider">3. Mod Permainan:</label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <button
+                      onClick={() => { playSound('click'); setGameMode('biasa'); }}
+                      className={`p-4 rounded-2xl border-4 flex items-center justify-center gap-2 transition-all font-black text-sm sm:text-base ${
+                        gameMode === 'biasa' 
+                        ? 'bg-[#eb96eb] text-white border-[#bc62bc] shadow-inner scale-95' 
+                        : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>Mod Biasa</span>
+                    </button>
+
+                    <button
+                      onClick={() => { playSound('click'); setGameMode('cabaran'); }}
+                      className={`p-4 rounded-2xl border-4 flex items-center justify-center gap-2 transition-all font-black text-sm sm:text-base ${
+                        gameMode === 'cabaran' 
+                        ? 'bg-[#e05194] text-white border-[#a8336a] shadow-inner scale-95' 
+                        : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <ClockIcon />
+                      <span>Mod Cabaran ⚡</span>
+                    </button>
+                  </div>
+                  {gameMode === 'cabaran' && (
+                    <p className="text-xs text-red-500 mt-2 font-black text-center animate-pulse">
+                      ⚠️ Amaran: Setiap soalan mempunyai had masa 2 minit (120 saat) sahaja!
+                    </p>
+                  )}
+                </div>
+
+                {/* Controls */}
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => { playSound('click'); setScreen('home'); }}
+                    className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold py-4 rounded-2xl border-b-6 border-slate-300 active:translate-y-1 active:border-b-2 shadow-md text-center transition-all"
+                  >
+                    Kembali
+                  </button>
+                  
+                  <button
+                    onClick={handleLaunchGame}
+                    className="w-2/3 bg-[#0ea5e9] hover:bg-[#0284c7] text-white font-black py-4 rounded-2xl border-b-8 border-[#0369a1] active:translate-y-1 active:border-b-2 shadow-lg text-center flex items-center justify-center gap-2 transition-all"
+                  >
+                    JOM MULA! 🎮
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ================= SCREEN: INTERACTIVE GAMEPLAY ================= */}
+            {screen === 'play' && questionsList.length > 0 && currentQuestion && (
+              <div className="space-y-4">
+                
+                {/* Live Progress Bar tracking */}
+                <div className="bg-white p-4 rounded-3xl border-4 border-slate-200 shadow-md">
+                  <div className="flex items-center justify-between text-xs font-black text-slate-500 uppercase tracking-widest mb-3">
+                    <span>Soalan {currentQIndex + 1} daripada {questionsList.length}</span>
+                    <span className="flex items-center gap-1.5 text-[#ff9933]">
+                      Tahap: <span className="uppercase text-white px-2 py-0.5 rounded-full text-[10px]" style={{ backgroundColor: difficulty === 'pro' ? '#ff8d85' : difficulty === 'sederhana' ? '#ff9933' : '#7ecc49' }}>{difficulty}</span>
+                    </span>
+                  </div>
+                  
+                  {/* Dynamic Dot Indicators */}
+                  <div className="flex items-center gap-1 overflow-x-auto py-1 pr-1 scrollbar-thin">
+                    {questionsList.map((q, idx) => {
+                      let bgColor = 'bg-slate-200';
+                      let icon = null;
+                      
+                      if (idx === currentQIndex) {
+                        bgColor = 'bg-[#0ea5e9] animate-pulse ring-4 ring-sky-100';
+                      } else if (answerResults[idx]) {
+                        if (answerResults[idx].correct) {
+                          bgColor = 'bg-[#7ecc49]'; 
+                          icon = <CheckCircleIcon />;
+                        } else {
+                          bgColor = 'bg-[#ff8d85]'; 
+                          icon = <XCircleIcon />;
+                        }
+                      }
+
+                      return (
+                        <div 
+                          key={q.id} 
+                          className={`min-w-[28px] h-7 rounded-lg flex items-center justify-center font-black text-xs text-white transition-all ${bgColor}`}
+                        >
+                          {icon ? icon : idx + 1}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Countdown timer for challenge mode */}
+                  {gameMode === 'cabaran' && (
+                    <div className="mt-4 flex items-center gap-2">
+                      <div className="text-xs font-bold text-red-500 uppercase flex items-center gap-1">
+                        <ClockIcon />
+                        Masa Tinggal:
+                      </div>
+                      <div className="flex-grow bg-slate-100 h-3 rounded-full overflow-hidden relative border border-slate-200">
+                        <div 
+                          className="bg-red-500 h-full transition-all duration-1000 rounded-full" 
+                          style={{ width: `${(secondsRemaining / 120) * 100}%` }}
+                        ></div>
+                      </div>
+                      <span className="text-sm font-black text-red-500">{secondsRemaining}s</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Question Workspace Panel */}
+                <div className="bg-white rounded-3xl p-6 border-4 border-slate-200 shadow-xl relative overflow-hidden">
+                  
+                  {/* Live Animated Scores overlay top right */}
+                  <div className="absolute top-4 right-4 flex items-center gap-3">
+                    <div className="flex items-center gap-1.5 bg-[#7ecc49]/10 text-[#7ecc49] font-black text-sm px-3 py-1.5 rounded-full border-2 border-[#7ecc49]/30">
+                      👍 <span>{score}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-[#ff8d85]/10 text-[#ff8d85] font-black text-sm px-3 py-1.5 rounded-full border-2 border-[#ff8d85]/30">
+                      👎 <span>{incorrectCount}</span>
+                    </div>
+                  </div>
+
+                  {/* Question Text */}
+                  <div className="mt-4 mb-6">
+                    <span className="bg-[#0ea5e9]/10 text-[#0ea5e9] text-xs font-extrabold px-3 py-1.5 rounded-full uppercase tracking-wider">
+                      Misi Bahagi Pintar
+                    </span>
+                    <h3 className="text-lg sm:text-xl font-extrabold text-slate-700 mt-3 leading-relaxed">
+                      {currentQuestion.questionText}
+                    </h3>
+                  </div>
+
+                  {/* Interactive Displays */}
+                  
+                  {/* Display Type 1: VISUAL OBJECTS DRAWINGS */}
+                  {currentQuestion.type === 'gambar' && currentQuestion.object && (
+                    <div className="bg-slate-50 rounded-2xl p-4 sm:p-6 border-2 border-slate-100 mb-6 text-center">
+                      <div className="text-xs font-black text-slate-400 uppercase mb-3">
+                        Visual Objek Sebenar ({currentQuestion.object.name})
+                      </div>
+                      
+                      {/* Grid of visual items */}
+                      <div className="flex flex-wrap gap-3 justify-center max-w-md mx-auto">
+                        {Array.from({ length: currentQuestion.visualCount || 0 }).map((_, index) => (
+                          <div 
+                            key={index} 
+                            className="bg-white w-12 h-12 rounded-xl border-3 border-slate-200 flex items-center justify-center text-2xl shadow-sm transform hover:rotate-12 hover:scale-110 transition-transform relative"
+                          >
+                            {currentQuestion.object.icon}
+                            <span className="absolute bottom-0 right-0.5 text-[8px] font-black text-slate-400 bg-slate-50 px-1 rounded-md">
+                              {index + 1}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="mt-5 pt-3 border-t-2 border-dashed border-slate-200 flex items-center justify-center gap-3 text-lg font-black text-slate-600">
+                        <div>{currentQuestion.num1} {currentQuestion.object.icon}</div>
+                        <div>÷</div>
+                        <div className="bg-[#6accbc] text-white px-3 py-1.5 rounded-lg border-b-3 border-[#4ba195] text-sm">
+                          {currentQuestion.num2} Kumpulan
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Display Type 2: BENTUK LAZIM */}
+                  {currentQuestion.type === 'lazim' && (
+                    <div className="bg-slate-50 rounded-2xl p-6 border-2 border-slate-100 mb-6 flex flex-col items-center">
+                      <div className="text-xs font-black text-slate-400 uppercase mb-4">Bentuk Lazim Aligned</div>
+                      
+                      <div className="font-mono text-xl sm:text-2xl text-slate-700 tracking-widest select-none space-y-1">
+                        <div className="text-right pr-2 text-[#7ecc49] font-black border-b-4 border-slate-400 inline-block w-full text-right leading-none">
+                          {hasAnswered ? currentQuestion.quotient : ' ? '}
+                        </div>
+                        <div className="flex justify-end items-center gap-1 pt-1">
+                          <span className="text-[#ff9933] font-bold">{currentQuestion.num2}</span>
+                          <span className="text-slate-400">)</span>
+                          <span className="font-extrabold border-t-4 border-slate-400 pt-1 px-2">{currentQuestion.num1}</span>
+                        </div>
+                        <div className="text-right pr-2 text-slate-400 text-xs mt-2 border-t-2 border-dashed border-slate-300 pt-2 font-sans font-bold">
+                          {(currentQuestion.remainder || 0) > 0 ? (
+                            <span className="text-[#ff8d85] bg-red-50 px-2 py-1 rounded-md">
+                              Baki sebanyak {currentQuestion.remainder}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Tiada baki (Selesai Genap)</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Display Type 3: STANDARD MATHEMATICAL SENTENCE */}
+                  {currentQuestion.type === 'ayat' && (
+                    <div className="bg-gradient-to-r from-[#6accbc]/10 to-[#ff9933]/10 rounded-2xl p-8 border-2 border-dashed border-slate-200 mb-6 text-center">
+                      <div className="text-4xl sm:text-5xl font-black text-slate-700 tracking-wide flex items-center justify-center gap-4">
+                        <span>{currentQuestion.num1}</span>
+                        <span className="text-[#ff9933]">÷</span>
+                        <span>{currentQuestion.num2}</span>
+                        <span className="text-[#6accbc]">=</span>
+                        <span className="bg-white border-4 border-dashed border-slate-300 rounded-2xl px-6 py-2 text-slate-300 text-3xl">?</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Display Type 4: PRO DOUBLE INTERACTIVE SELECTION */}
+                  {currentQuestion.type === 'pro_double' && (
+                    <div className="bg-slate-50 rounded-2xl p-4 sm:p-6 border-2 border-slate-100 mb-6 space-y-6">
+                      <div className="text-xs font-black text-[#ff8d85] uppercase tracking-wider text-center">Tahap Pro: Lengkapkan Hasil Bahagi & Baki</div>
+                      
+                      <div className="text-3xl sm:text-4xl font-black text-center text-slate-700 py-3 border-b-2 border-dashed border-slate-200">
+                        {currentQuestion.num1} ÷ {currentQuestion.num2}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        
+                        {/* Part 1 */}
+                        <div className="bg-white p-4 rounded-xl border-2 border-slate-200">
+                          <div className="text-xs font-black text-slate-500 mb-2">PILIH JAWAPAN (Hasil Bahagi):</div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {(currentQuestion.choicesPart1 || []).map((item, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => handleSelectProPart('part1', item)}
+                                className={`py-3 px-1 rounded-xl text-sm font-black border-2 transition-all ${
+                                  proAnswers.part1 === item 
+                                  ? 'bg-[#ff9933] text-white border-[#d67b1c]' 
+                                  : 'bg-slate-50 text-slate-600 border-slate-100 hover:bg-slate-100'
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Part 2 */}
+                        <div className="bg-white p-4 rounded-xl border-2 border-slate-200">
+                          <div className="text-xs font-black text-slate-500 mb-2">PILIH BAKI:</div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {(currentQuestion.choicesPart2 || []).map((item, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => handleSelectProPart('part2', item)}
+                                className={`py-3 px-1 rounded-xl text-sm font-black border-2 transition-all ${
+                                  proAnswers.part2 === item 
+                                  ? 'bg-[#eb96eb] text-white border-[#bc62bc]' 
+                                  : 'bg-slate-50 text-slate-600 border-slate-100 hover:bg-slate-100'
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                      </div>
+
+                      <div className="flex justify-center items-center gap-4 bg-white p-3 rounded-xl border border-slate-100 text-sm font-black text-slate-600">
+                        <div>Pilihan Anda: </div>
+                        <div className="bg-[#ff9933]/10 text-[#ff9933] px-3 py-1 rounded-md">Bahagi: {proAnswers.part1 !== null ? proAnswers.part1 : '?'}</div>
+                        <div className="bg-[#eb96eb]/10 text-[#eb96eb] px-3 py-1 rounded-md">Baki: {proAnswers.part2 !== null ? proAnswers.part2 : '?'}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Display Type 5: PROBLEM SOLVING WORD PROBLEMS */}
+                  {currentQuestion.type === 'masalah' && (
+                    <div className="bg-white rounded-2xl p-6 border-3 border-indigo-100 mb-6 flex flex-col sm:flex-row items-center gap-4">
+                      <div className="bg-[#fad000] w-16 h-16 shrink-0 rounded-2xl border-b-4 border-[#c7a400] flex items-center justify-center text-3xl text-white shadow-md">
+                        💡
+                      </div>
+                      <div className="text-sm font-extrabold text-slate-600 leading-relaxed">
+                        <strong>Penyelesaian Masalah Harian:</strong> "{currentQuestion.questionText}"
+                        {currentQuestion.object && (
+                          <div className="mt-2 text-indigo-500 font-extrabold text-xs">
+                            Objek Terlibat: {currentQuestion.num1} {currentQuestion.object.unit} {currentQuestion.object.name} {currentQuestion.object.icon}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ANSWER OPTIONS (Single-choice types) */}
+                  {currentQuestion.type !== 'pro_double' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {(currentQuestion.choices || []).map((choice, index) => {
+                        const colorIndex = index % PALETTE_COLORS.length;
+                        const chosenColor = PALETTE_COLORS[colorIndex];
+                        const isSelected = selectedAnswer === choice;
+
+                        return (
+                          <button
+                            key={index}
+                            disabled={hasAnswered}
+                            onClick={() => handleSelectAnswer(choice)}
+                            className={`p-4 rounded-2xl border-4 text-left font-black text-lg transition-all transform flex justify-between items-center ${
+                              hasAnswered 
+                                ? isSelected 
+                                  ? 'opacity-100 translate-y-0.5' 
+                                  : 'opacity-40'
+                                : 'hover:scale-[1.02] active:translate-y-1'
+                            }`}
+                            style={{
+                              backgroundColor: isSelected ? chosenColor : '#ffffff',
+                              color: isSelected ? '#ffffff' : '#334155',
+                              borderColor: isSelected ? 'rgba(0,0,0,0.15)' : chosenColor,
+                              borderBottomWidth: '6px'
+                            }}
+                          >
+                            <span className="flex items-center gap-3">
+                              <span 
+                                className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-black border-2"
+                                style={{
+                                  backgroundColor: isSelected ? 'rgba(255,255,255,0.2)' : `${chosenColor}22`,
+                                  color: isSelected ? '#ffffff' : chosenColor,
+                                  borderColor: isSelected ? '#ffffff' : chosenColor
+                                }}
+                              >
+                                {String.fromCharCode(65 + index)}
+                              </span>
+                              <span className="text-base sm:text-lg">{choice}</span>
+                            </span>
+
+                            {isSelected && (
+                              <div className="bg-white/20 p-1.5 rounded-full">
+                                <CheckCircleIcon />
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* FEEDBACK STATUS AND SOUND TRIGGERS */}
+                  {hasAnswered && (
+                    <div className={`mt-6 p-5 rounded-2xl border-4 flex flex-col sm:flex-row items-center justify-between gap-4 ${
+                      answerResults[currentQIndex]?.correct 
+                        ? 'bg-[#7ecc49]/15 border-[#7ecc49] text-green-800' 
+                        : 'bg-[#ff8d85]/15 border-[#ff8d85] text-red-800'
+                    }`}>
+                      <div className="flex items-center gap-3">
+                        <div className="text-4xl animate-bounce">
+                          {answerResults[currentQIndex]?.correct ? '🎉' : '🤖'}
+                        </div>
+                        <div>
+                          <h4 className="font-black text-lg">
+                            {answerResults[currentQIndex]?.correct ? 'Luar biasa hebat!' : 'Cuba lagi untuk soalan seterusnya!'}
+                          </h4>
+                          <p className="text-xs font-black mt-1">
+                            Skema Jawapan Betul: <strong className="underline text-lg font-black ml-1">
+                              {currentQuestion.type === 'pro_double' 
+                                ? `Hasil: ${currentQuestion.correctPart1}, Baki: ${currentQuestion.correctPart2}`
+                                : currentQuestion.correctAnswer
+                              }
+                            </strong>
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={handleNextQuestion}
+                        className="w-full sm:w-auto bg-[#7ecc49] hover:bg-[#6cb33e] text-white font-black px-6 py-3.5 rounded-2xl border-b-6 border-[#508d2b] active:translate-y-0.5 shadow-md flex items-center justify-center gap-1.5 transition-all"
+                      >
+                        <span>Seterusnya</span>
+                        <ArrowRightIcon />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* SUBMIT ACTION BUTTON */}
+                  {!hasAnswered && (
+                    <div className="mt-6 pt-4 border-t-2 border-slate-100 flex justify-end">
+                      <button
+                        onClick={checkAnswer}
+                        className="w-full sm:w-auto bg-[#6accbc] hover:bg-[#56aba2] text-white font-black text-lg px-8 py-4 rounded-2xl border-b-6 border-[#418c81] active:translate-y-0.5 shadow-md flex items-center justify-center gap-2 transition-all"
+                      >
+                        SAHKAN JAWAPAN ⚡
+                      </button>
+                    </div>
+                  )}
+
+                </div>
+              </div>
+            )}
+
+            {/* ================= SCREEN: FINAL SCOREBOARD ================= */}
+            {screen === 'scoreboard' && (
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border-4 border-slate-200 shadow-xl max-w-2xl mx-auto w-full relative">
+                <div className="absolute top-0 right-0 w-36 h-36 bg-[#ff9933]/10 rounded-full -mr-12 -mt-12 blur-xl"></div>
+                
+                <div className="text-center mb-6">
+                  <div className="w-24 h-24 mx-auto mb-3 bg-[#fad000]/20 rounded-full border-4 border-dashed border-[#fad000] flex items-center justify-center text-5xl animate-bounce">
+                    👑
+                  </div>
+                  <h2 className="text-3xl font-black text-slate-700">Tamat Pengembaraan Robot!</h2>
+                  <p className="text-slate-400 font-extrabold mt-1">Laporan penuh pencapaian matematik anda</p>
+                </div>
+
+                {/* Main Stats Display Grid */}
+                <div className="grid grid-cols-2 gap-4 mb-6">
+                  <div className="bg-[#7ecc49]/10 rounded-2xl p-4 border-3 border-[#7ecc49]/30 text-center">
+                    <span className="block text-3xl mb-1">🎯</span>
+                    <span className="block text-2xl font-black text-[#56942f]">{score} / {questionsList.length}</span>
+                    <span className="text-xs font-black text-[#56942f] uppercase tracking-wide">Betul</span>
+                  </div>
+                  <div className="bg-[#ff8d85]/10 rounded-2xl p-4 border-3 border-[#ff8d85]/30 text-center">
+                    <span className="block text-3xl mb-1">💻</span>
+                    <span className="block text-2xl font-black text-[#d65f57]">{questionsList.length > 0 ? Math.floor((score / questionsList.length) * 100) : 0}%</span>
+                    <span className="text-xs font-black text-[#d65f57] uppercase tracking-wide">Skor Kejituan</span>
+                  </div>
+                </div>
+
+                {/* Information Banner */}
+                <div className="bg-slate-50 p-4 rounded-2xl border-2 border-slate-100 mb-6 text-xs font-extrabold text-slate-500 space-y-1">
+                  <div>🦾 <strong>Nama Pelajar:</strong> {playerName}</div>
+                  <div>🔑 <strong>Kod Keluarga:</strong> {currentFamilyCode || 'Umum'}</div>
+                  <div>⚡ <strong>Peringkat:</strong> <span className="uppercase text-[#ff9933]">{difficulty}</span></div>
+                  <p className="text-[10px] text-slate-400 mt-2 font-bold">
+                    *Data pencapaian ini telah disimpan secara automatik dalam pelayar peranti ini! Anda boleh memantau sejarah latihan pada bila-bila masa menggunakan Kod Keluarga anda.
+                  </p>
+                </div>
+
+                {/* Performance Analysis */}
+                <div className="mb-6">
+                  <h3 className="font-extrabold text-slate-700 mb-3 flex items-center gap-1.5 text-sm sm:text-base">
+                    📊 Analisis Prestasi Setiap Soalan:
+                  </h3>
+                  
+                  <div className="space-y-3 max-h-[250px] overflow-y-auto pr-2 scrollbar-thin">
+                    {answerResults.map((res, index) => {
+                      if (!res) return null;
+                      return (
+                        <div 
+                          key={index} 
+                          className={`p-3 rounded-xl border-2 flex items-start justify-between gap-3 text-xs ${
+                            res.correct 
+                              ? 'bg-[#7ecc49]/5 border-[#7ecc49]/30 text-[#498028]' 
+                              : 'bg-[#ff8d85]/5 border-[#ff8d85]/30 text-[#bc433c]'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div className="mt-0.5 shrink-0">
+                              {res.correct ? (
+                                <svg className="w-5 h-5 text-[#7ecc49]" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                              ) : (
+                                <svg className="w-5 h-5 text-[#ff8d85]" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                              )}
+                            </div>
+                            <div>
+                              <div className="font-black">Soalan {index + 1}: {res.questionText}</div>
+                              <div className="font-bold mt-1">Jawapan anda: <span className="underline">{res.userAnswer}</span></div>
+                              
+                              {!res.correct && (
+                                <div className="mt-1 font-black text-red-500 bg-red-100/50 px-2 py-1 rounded text-[11px]">
+                                  Skema betul: <strong>{res.correctAnswer}</strong>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="font-black shrink-0 text-[10px] uppercase">
+                            {res.correct ? 'BETUL' : 'SALAH'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Actions Panel */}
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => { playSound('click'); setScreen('home'); }}
+                    className="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold py-3.5 rounded-2xl border-b-6 border-slate-300 active:translate-y-0.5 shadow-md flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <RefreshIcon /> Menu Utama
+                  </button>
+
+                  <button
+                    onClick={handleLaunchGame}
+                    className="w-1/2 bg-[#7ecc49] hover:bg-[#6cb33e] text-white font-black py-3.5 rounded-2xl border-b-6 border-[#528d2b] active:translate-y-0.5 shadow-md flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    Cuba Lagi 🚀
+                  </button>
+                </div>
+
+              </div>
+            )}
+
+          </main>
+
+          {/* Toast Notification */}
+          {showNotification && (
+            <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 bg-[#e05194] text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 border-4 border-white animate-bounce">
+              <span className="font-extrabold text-sm sm:text-base">{showNotification}</span>
+            </div>
+          )}
+
+          {/* Footer (No years mentioned, explicitly Made by Kinder Klub) */}
+          <footer className="bg-white border-t-4 border-slate-200 py-6 text-center text-xs font-bold text-slate-400">
+            <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+              <div>
+                Kembara Pintar Robot Matematik - Platform Latihan Mesra Murid.
+              </div>
+              <div className="text-slate-500 font-black flex items-center gap-1">
+                <span>⚡</span> Made by Kinder Klub <span>🤖</span>
+              </div>
+            </div>
+          </footer>
+
+        </div>
+      );
+    }
+
+    // Render the React application
+    const root = document.getElementById('root');
+    ReactDOM.createRoot(root).render(<App />);
+  </script>
+
+</body>
+</html>
+
